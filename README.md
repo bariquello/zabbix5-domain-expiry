@@ -1,54 +1,54 @@
 # Zabbix Domain Expiry Monitor (Zabbix 5.0)
 
-Template e script para monitorar expiracao de dominios .br e genericos usando Zabbix 5.0.x.
+Template e script para monitorar expiração de domínios `.br` e genéricos usando Zabbix 5.0.x.
 
-## 📋 Indice
+O projeto utiliza um script externo (`check_domain.sh`) no servidor Zabbix para consultar RDAP/WHOIS e retorna o estado e os dias restantes até a expiração do domínio.
 
-- [Visao Geral](#visao-geral)
+## 📋 Índice
+
+- [Visão Geral](#visão-geral)
 - [Requisitos](#requisitos)
-- [Instalacao](#instalacao)
-  - [1. Instalar Dependencias](#1-instalar-dependencias)
-  - [2. Configurar Script](#2-configurar-script)
-  - [3. Criar Template no Zabbix](#3-criar-template-no-zabbix)
-  - [4. Configurar Triggers](#4-configurar-triggers)
-  - [5. Criar Hosts](#5-criar-hosts)
-- [Importacao em Massa](#importacao-em-massa)
+- [Instalação](#instalação)
+- [Importação em Massa no Windows](#importação-em-massa-no-windows)
 - [Configurar Alertas](#configurar-alertas)
-- [Solucao de Problemas](#solucao-de-problemas)
+- [Solução de Problemas](#solução-de-problemas)
 - [Estrutura de Arquivos](#estrutura-de-arquivos)
 
 ---
 
-## Visao Geral
+## Visão Geral
 
-Este projeto monitora a data de expiracao de dominios usando:
-- **Script externo** (`check_domain.sh`) que consulta RDAP/WHOIS
-- **Template Zabbix 5.0** com item do tipo *External check*
-- **4 triggers** para diferentes niveis de criticidade
+O monitoramento é realizado por meio de:
 
-### Estados Monitorados
+- Script externo `check_domain.sh`, executado pelo Zabbix Server
+- Template Zabbix 5.0 com item do tipo *External check*
+- Triggers para expiração, proximidade da expiração e falhas de consulta
 
-| Estado | Descricao | Severidade |
-|--------|-----------|------------|
-| `EXPIRED` | Dominio expirado | Disaster |
-| `CRITICAL` | Expira em < 7 dias | High |
-| `WARNING` | Expira em < 30 dias | Average |
+### Estados monitorados
+
+| Estado | Descrição | Severidade |
+|---|---|---|
+| `EXPIRED` | Domínio expirado | Disaster |
+| `CRITICAL` | Expira em menos de 7 dias | High |
+| `WARNING` | Expira em menos de 30 dias | Average |
 | `ERROR` | Erro na consulta | Warning |
 
 ---
 
 ## Requisitos
 
-- **Zabbix Server** 5.0.x
-- **Linux** (Ubuntu/Debian ou RHEL/CentOS)
-- **Acesso root** no servidor Zabbix
-- **Pacotes**: `whois`, `jq`, `curl`, `gawk`
+- Zabbix Server 5.0.x
+- Linux no servidor Zabbix
+- Acesso root ou sudo no servidor Zabbix
+- Pacotes: `whois`, `jq`, `curl` e `gawk`
+- Python 3 no computador que executará a importação em massa
+- Bibliotecas Python: `pyzabbix` e `requests`
 
 ---
 
-## Instalacao
+## Instalação
 
-### 1. Instalar Dependencias
+### 1. Instalar dependências no servidor Zabbix
 
 #### Debian/Ubuntu
 
@@ -64,80 +64,67 @@ sudo dnf install -y epel-release
 sudo dnf install -y whois jq curl gawk
 ```
 
----
-
-### 2. Configurar Script
-
-#### Copiar Script
+### 2. Instalar o script externo
 
 ```bash
-# Clone ou baixe o repositorio
-git clone https://github.com/bariquello/zabbix5-domain-expiry.git
+git clone [https://github.com/bariquello/zabbix5-domain-expiry.git](https://github.com/bariquello/zabbix5-domain-expiry.git)
 cd zabbix5-domain-expiry
 
-# Copie o script para o diretorio de ExternalScripts
 sudo cp check_domain.sh /usr/lib/zabbix/externalscripts/
-
-# Torne executavel
 sudo chmod +x /usr/lib/zabbix/externalscripts/check_domain.sh
-
-# Ajuste permissoes (usuario zabbix)
 sudo chown zabbix:zabbix /usr/lib/zabbix/externalscripts/check_domain.sh
 ```
 
-#### Verificar Caminho no Zabbix
-
-Edite `/etc/zabbix/zabbix_server.conf`:
+Verifique se o Zabbix está configurado para executar scripts externos:
 
 ```bash
-# Verifique ou adicione:
+sudo nano /etc/zabbix/zabbix_server.conf
+```
+
+Confirme ou adicione:
+
+```conf
 ExternalScripts=/usr/lib/zabbix/externalscripts
 ```
 
-Reinicie o Zabbix:
+Reinicie o serviço:
 
 ```bash
 sudo systemctl restart zabbix-server
 ```
 
-#### Testar Manualmente
+### 3. Testar manualmente
 
 ```bash
 sudo -u zabbix /usr/lib/zabbix/externalscripts/check_domain.sh google.com.br
 ```
 
-**Saida esperada:**
+Saída esperada:
 
 ```json
 {"state":"OK","days_left":272,"expire_date":"2027-05-18"}
 ```
 
----
+### 4. Criar o template no Zabbix
 
-### 3. Criar Template no Zabbix
-
-#### Passo a Passo
-
-1. **Acesse**: `Configuration → Templates`
-2. **Clique em**: `Create template`
-3. **Preencha**:
+1. Acesse **Configuration → Templates**
+2. Clique em **Create template**
+3. Preencha:
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Template name | `Domain Expiry` |
 | Visible name | `Domain Expiry` |
 | Groups | `Templates` |
 
-4. **Clique em**: `Save`
+4. Clique em **Save**
 
-#### Adicionar Item
+### 5. Criar o item
 
-1. **Selecione o template**: `Domain Expiry`
-2. **Va em**: `Items → Create item`
-3. **Preencha**:
+No template `Domain Expiry`, acesse **Items → Create item**:
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Name | `Domain Expiry Check` |
 | Type | `External check` |
 | Key | `check_domain.sh[{HOST.HOST}]` |
@@ -145,155 +132,213 @@ sudo -u zabbix /usr/lib/zabbix/externalscripts/check_domain.sh google.com.br
 | Update interval | `1d` |
 | History storage period | `7d` |
 
-4. **Clique em**: `Save`
+### 6. Criar as triggers
 
----
+Crie as seguintes triggers no template:
 
-### 4. Configurar Triggers
-
-Crie **4 triggers** no template:
-
-#### Trigger 1: EXPIRED
+#### Domínio expirado
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Name | `Domain {HOST.HOST} EXPIRED` |
 | Severity | `Disaster` |
 | Expression | `{Domain Expiry:check_domain.sh[{HOST.HOST}].str("EXPIRED")}=1` |
 
-#### Trigger 2: CRITICAL
+#### Expira em menos de 7 dias
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Name | `Domain {HOST.HOST} expiring in less than 7 days` |
 | Severity | `High` |
 | Expression | `{Domain Expiry:check_domain.sh[{HOST.HOST}].str("CRITICAL")}=1` |
 
-#### Trigger 3: WARNING
+#### Expira em menos de 30 dias
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Name | `Domain {HOST.HOST} expiring in less than 30 days` |
 | Severity | `Average` |
 | Expression | `{Domain Expiry:check_domain.sh[{HOST.HOST}].str("WARNING")}=1` |
 
-#### Trigger 4: ERROR
+#### Erro na consulta
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Name | `Domain {HOST.HOST} check ERROR` |
 | Severity | `Warning` |
 | Expression | `{Domain Expiry:check_domain.sh[{HOST.HOST}].str("ERROR")}=1` |
 
----
+### 7. Criar hosts manualmente
 
-### 5. Criar Hosts
+Para cada domínio:
 
-Para cada dominio:
-
-1. **Configuration → Hosts → Create host**
-2. **Preencha**:
+1. Acesse **Configuration → Hosts → Create host**
+2. Preencha:
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Host name | `exemplo.com.br` |
 | Visible name | `exemplo.com.br` |
-| Groups | `Dominios` (crie se necessario) |
+| Groups | `Dominios` |
 | Templates | `Domain Expiry` |
 
-3. **Clique em**: `Save`
+3. Clique em **Save**
 
-**Importante**: O nome do host **deve ser exatamente o dominio** (ex: `google.com.br`).
+> **Importante:** o nome do host deve ser exatamente o domínio, por exemplo `google.com.br`.
 
 ---
 
-## Importacao em Massa
+## Importação em Massa no Windows
 
-### Script Python
+O script `importar_dominios_zabbix_v5.py` lê um CSV exportado do Registro.br, cria os hosts no Zabbix, vincula o template `Domain Expiry` e os agrupa em `Dominios`.
 
-Use o script `importar_dominios_zabbix_v5.py` para importar multiplos dominios de uma vez.
+### 1. Preparar o ambiente Windows
 
-#### Requisitos
+Abra o PowerShell na pasta do projeto:
 
-```bash
-python3 -m pip install pyzabbix requests
+```powershell
+cd C:\Projetos\MonitoraDominiosZabbix5
 ```
 
-#### Uso
+Crie e ative um ambiente virtual Python:
 
-```bash
-python importar_dominios_zabbix_v5.py \
-  --csv Dominios-Painel-Registrobr.csv \
-  --url "http://SEU-ZABBIX/zabbix" \
-  --usuario Admin \
-  --template "Domain Expiry"
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-#### CSV do Registro.br
+Instale as dependências:
 
-1. Acesse [Registro.br](https://registro.br)
-2. Va em **Meus Dominios**
-3. Exporte CSV
-4. Salve como `Dominios-Painel-Registrobr.csv`
+```powershell
+python -m pip install --upgrade pip
+python -m pip install --no-cache-dir --retries 10 --timeout 120 pyzabbix requests
+```
 
-O script:
-- ✅ Le o CSV exportado
-- ✅ Cria hosts automaticamente
-- ✅ Anexa o template
-- ✅ Agrupa em "Dominios"
+Confirme a instalação:
+
+```powershell
+python -m pip show pyzabbix requests
+```
+
+### 2. Preparar o CSV
+
+1. Acesse o [Registro.br](https://registro.br)
+2. Vá em **Meus Domínios**
+3. Exporte o CSV
+4. Salve o arquivo como:
+
+```text
+Dominios-Painel-Registrobr.csv
+```
+
+Coloque o arquivo na mesma pasta do script ou informe o caminho completo no parâmetro `--csv`.
+
+### 3. Testar sem alterar o Zabbix
+
+Antes de criar hosts, execute uma simulação:
+
+```powershell
+python .\importar_dominios_zabbix_v5.py --csv .\Dominios-Painel-Registrobr.csv --url "http://SEU-ZABBIX/zabbix" --usuario SEU_USUARIO --senha "SUA_SENHA" --template "Domain Expiry" --zabbix5 --dry-run
+```
+
+O parâmetro `--dry-run` valida o CSV e exibe o que seria criado, sem alterar o Zabbix.
+
+### 4. Importar os domínios
+
+Após validar o `--dry-run`, execute:
+
+```powershell
+python .\importar_dominios_zabbix_v5.py --csv .\Dominios-Painel-Registrobr.csv --url "http://SEU-ZABBIX/zabbix" --usuario SEU_USUARIO --senha "SUA_SENHA" --template "Domain Expiry" --zabbix5
+```
+
+Exemplo:
+
+```powershell
+python .\importar_dominios_zabbix_v5.py --csv .\Dominios-Painel-Registrobr.csv --url "http://192.168.254.40/zabbix" --usuario thiago.cavalcante --senha "SUA_SENHA" --template "Domain Expiry" --zabbix5
+```
+
+### 5. Quebrar o comando em várias linhas
+
+No **PowerShell**, a continuação de linha é feita com crase `` ` ``, e não com `\`.
+
+```powershell
+python .\importar_dominios_zabbix_v5.py `
+  --csv .\Dominios-Painel-Registrobr.csv `
+  --url "http://SEU-ZABBIX/zabbix" `
+  --usuario SEU_USUARIO `
+  --senha "SUA_SENHA" `
+  --template "Domain Expiry" `
+  --zabbix5 `
+  --dry-run
+```
+
+> A crase deve ser o último caractere de cada linha, sem espaço após ela.
+
+### 6. Parâmetros disponíveis
+
+| Parâmetro | Descrição |
+|---|---|
+| `--csv` | Caminho do CSV exportado do Registro.br |
+| `--url` | URL base do Zabbix, por exemplo `http://192.168.254.40/zabbix` |
+| `--usuario` | Usuário do Zabbix com permissão para criar hosts |
+| `--senha` | Senha do usuário do Zabbix |
+| `--grupo` | Grupo de hosts no Zabbix; padrão: `Dominios` |
+| `--template` | Template a vincular aos hosts; padrão: `Domain Expiry` |
+| `--zabbix5` | Habilita compatibilidade com Zabbix 5.0 |
+| `--dry-run` | Executa simulação sem criar ou alterar hosts |
+
+### 7. Segurança
+
+Evite informar a senha diretamente na linha de comando quando possível, pois ela pode ficar registrada no histórico do PowerShell.
+
+Alternativa mais segura: execute o script sem `--senha` e informe a senha quando solicitado, caso o script suporte entrada interativa.
+
+Se a senha foi digitada em terminal, histórico, print ou mensagem compartilhada, altere-a no Zabbix.
 
 ---
 
 ## Configurar Alertas
 
-### 1. Verificar Email
+### 1. Configurar e-mail
 
-**Administration → General → Email**
-
-Configure SMTP se ainda nao estiver:
+Acesse **Administration → General → Email** e configure o SMTP.
 
 | Campo | Exemplo |
-|-------|---------|
+|---|---|
 | SMTP server | `smtp.seudominio.com` |
 | SMTP port | `587` |
 | SMTP helo | `seudominio.com` |
 | SMTP email | `zabbix@seudominio.com` |
 
----
+### 2. Configurar mídia do usuário
 
-### 2. Configurar Usuario
-
-**Administration → Users → [seu usuario] → Media → Add**
+Acesse **Administration → Users → [usuário] → Media → Add**:
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Type | `Email` |
 | Send to | `seu-email@seudominio.com` |
 | When active | `1-7,00:00-24:00` |
 | Use if severity | `Warning`, `Average`, `High`, `Disaster` |
 
----
+### 3. Criar action
 
-### 3. Criar Action
-
-**Configuration → Actions → Create action**
+Acesse **Configuration → Actions → Create action**:
 
 | Campo | Valor |
-|-------|-------|
+|---|---|
 | Name | `Domain Expiry Alerts` |
 | Event source | `Triggers` |
 
-#### Conditions
+Condição sugerida:
 
 | Type | Operator | Value |
-|------|----------|-------|
+|---|---|---|
 | Trigger name | `contains` | `Domain` |
 
-#### Operations
+Mensagem padrão sugerida:
 
-**Default message**:
-
-```
+```text
 Subject: {TRIGGER.SEVERITY}: {TRIGGER.NAME}
 
 Message:
@@ -304,80 +349,81 @@ Severity: {TRIGGER.SEVERITY}
 Date: {EVENT.DATE} {EVENT.TIME}
 ```
 
-**Send to users**: Selecione seu usuario
+Em **Operations**, selecione o usuário ou grupo que receberá os alertas.
 
 ---
 
-## Solucao de Problemas
+## Solução de Problemas
 
-### Script nao funciona manualmente
+### O script não roda manualmente
+
+Verifique permissões e execute como usuário `zabbix`:
 
 ```bash
-# Verifique permissoes
 ls -la /usr/lib/zabbix/externalscripts/check_domain.sh
-
-# Teste como zabbix
 sudo -u zabbix /usr/lib/zabbix/externalscripts/check_domain.sh google.com.br
 ```
 
-### Item nao coleta dados
+### O item não coleta dados
 
-1. **Verifique o log**:
+1. Verifique o log do Zabbix:
 
 ```bash
 sudo tail -f /var/log/zabbix/zabbix_server.log | grep -i "check_domain"
 ```
 
-2. **Force coleta**:
-   - Va em `Monitoring → Latest data`
-   - Selecione o host
-   - Clique em `Refresh`
+2. Force uma nova coleta em **Monitoring → Latest data**
+3. Temporariamente, altere o intervalo do item de `1d` para `1m`
+4. Após confirmar a coleta, retorne para `1d`
 
-3. **Reduza intervalo temporariamente**:
-   - Mude `Update interval` de `1d` para `1m`
-   - Aguarde 1-2 minutos
-   - Volte para `1d`
+### Erro “No interfaces for host”
 
-### Erro "No interfaces for host"
+O Zabbix 5.0 exige pelo menos uma interface no host. O script de importação adiciona automaticamente uma interface dummy em `127.0.0.1:10050`.
 
-O Zabbix 5.0 exige pelo menos uma interface. Ao criar hosts via script, uma interface dummy (127.0.0.1:10050) e adicionada automaticamente.
+### Erro de sintaxe no PowerShell
 
-### Triggers nao disparam
+Não use `\` para quebrar linhas no PowerShell. Use crase `` ` `` ou execute o comando em uma única linha.
 
-Verifique:
-- **Expression** esta correta (case-sensitive)
-- **Item** esta coletando dados
-- **Action** esta configurada corretamente
+### Erro de rede ao instalar pacotes
+
+Se o `pip` retornar `Connection broken` ou `IncompleteRead`, tente:
+
+```powershell
+python -m pip cache purge
+python -m pip install --no-cache-dir --retries 10 --timeout 120 pyzabbix requests
+```
+
+Em redes corporativas, verifique proxy, firewall, VPN e inspeção SSL para os domínios `pypi.org` e `files.pythonhosted.org`.
 
 ---
 
 ## Estrutura de Arquivos
 
-```
+```text
 zabbix-domain-expiry/
-├── README.md                          # Este arquivo
-├── check_domain.sh                    # Script de monitoramento
-├── importar_dominios_zabbix_v5.py     # Script de importacao em massa
-├── dominios.csv                       # CSV de exemplo (opcional)
+├── README.md
+├── check_domain.sh
+├── importar_dominios_zabbix_v5.py
+└── Dominios-Painel-Registrobr.csv
 ```
 
 ---
 
 ## Notas
 
-- **Intervalo padrao**: 1 dia (ajuste conforme necessidade)
-- **Aviso**: 30 dias antes da expiracao
-- **Critico**: 7 dias antes da expiracao
-- **Suporte**: Dominios .br e maioria dos TLDs
+- Intervalo padrão de verificação: 1 dia
+- Aviso de expiração: 30 dias antes
+- Alerta crítico: 7 dias antes
+- Compatível com domínios `.br` e a maioria dos TLDs genéricos
 
 ---
 
-## Licenca
+## Licença
 
-MIT License - Sinta-se a vontade para usar e modificar.
+MIT License
 
 ---
 
 ## Autor
 
-Desenvolvido para monitoramento de dominios em ambiente de producao com Zabbix 5.0 LTS.
+Desenvolvido para monitoramento de domínios em ambiente de produção com Zabbix 5.0 LTS.
